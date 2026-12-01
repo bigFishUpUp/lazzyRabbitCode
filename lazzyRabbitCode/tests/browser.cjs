@@ -29,6 +29,19 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await p.getByRole("button", { name: "登录", exact: true }).click();
     await p.locator(".metrics").waitFor();
     await p.locator('nav a[href="#questions"]').click();
+    await p.locator(".questionTools").waitFor();
+    const toolbar = await p
+      .locator(".questionTools")
+      .locator("a,button")
+      .evaluateAll((els) =>
+        els.map((el) => ({
+          x: el.getBoundingClientRect().x,
+          y: el.getBoundingClientRect().y,
+        })),
+      );
+    assert.equal(toolbar.length, 3);
+    assert(toolbar[0].x < toolbar[1].x && toolbar[1].x < toolbar[2].x);
+    assert(toolbar.every((el) => Math.abs(el.y - toolbar[0].y) < 1));
     const download = p.waitForEvent("download");
     await p.getByRole("button", { name: "下载模板" }).click();
     assert.equal((await download).suggestedFilename(), "题库模板.xlsx");
@@ -60,6 +73,18 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       (r) => r.url().endsWith("/api/config") && r.request().method() === "GET",
     );
     await p.locator('nav a[href="#banners"]').click();
+    await p.locator("#bannerTiming [name=seconds]").fill("2");
+    await Promise.all([
+      p.waitForResponse(
+        (r) => r.url().endsWith("/api/banners/timing") && r.ok(),
+      ),
+      p.getByRole("button", { name: "保存间隔" }).click(),
+    ]);
+    await p.waitForFunction(
+      () =>
+        document.querySelector("#bannerTiming [name=seconds]")?.defaultValue ===
+        "2",
+    );
     await p.locator("[name=title]").fill("浏览器轮播");
     await p
       .locator("[type=file]")
@@ -115,7 +140,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await h.goto(url);
     await h.locator(".studyEntry").waitFor();
     assert.equal(await h.locator(".banner").count(), 3);
-    assert.equal(await h.locator(".dots,.pause").count(), 0);
+    assert.equal(await h.locator(".carouselDots span").count(), 3);
+    assert.equal(await h.locator(".pause").count(), 0);
+    const dots = h.locator(".carouselDots span");
+    assert(await dots.nth(0).evaluate((el) => el.classList.contains("on")));
+    await h.emulateMedia({ reducedMotion: "no-preference" });
+    await h
+      .locator(".carouselDots span:nth-child(2).on")
+      .waitFor({ timeout: 4700 });
+    await h.emulateMedia({ reducedMotion: "reduce" });
     assert.match(
       await h
         .locator(".studyEntry")
@@ -125,9 +158,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await h
       .locator(".strip")
       .evaluate((el) =>
-        el.scrollTo({ left: el.clientWidth, behavior: "instant" }),
+        el.scrollTo({ left: 2 * el.clientWidth, behavior: "instant" }),
       );
-    assert(await h.locator(".strip").evaluate((el) => el.scrollLeft > 0));
+    await h.locator(".carouselDots span:nth-child(3).on").waitFor();
     await h.getByRole("button", { name: "问AI" }).click();
     await h.getByRole("dialog").waitFor();
     if (process.env.LR_VERIFY_LIVE_AI === "1") {
@@ -183,7 +216,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS 浏览器实际按钮：管理员登录、表格模板、尺寸标注、背景替换、无圆点轮播、等级发布与查看、多轮 AI、翻卡、护符、练习与历史",
+      "PASS 浏览器实际按钮：管理员登录、表格模板、尺寸标注、背景替换、三点轮播与后台调速、等级发布与查看、多轮 AI、翻卡、护符、练习与历史",
     );
   } finally {
     await browser.close();

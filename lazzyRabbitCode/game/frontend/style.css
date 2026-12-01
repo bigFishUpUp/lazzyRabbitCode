@@ -145,6 +145,28 @@ small {
   position: relative;
   margin-bottom: 9px;
 }
+.carouselDots {
+  position: absolute;
+  inset: auto 0 9px;
+  width: max-content;
+  margin-inline: auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 20px;
+  background: #21302770;
+  pointer-events: none;
+}
+.carouselDots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff80;
+}
+.carouselDots span.on {
+  background: #fff;
+}
 .strip {
   display: flex;
   overflow-x: auto;

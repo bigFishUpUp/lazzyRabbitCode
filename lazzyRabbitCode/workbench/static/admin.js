@@ -359,8 +359,8 @@ async function page(k, id) {
       );
     }
     return (
-      link("新增知识点", "questions/new") +
-      '<div class="actions">' +
+      '<div class="actions questionTools">' +
+      '<a class="button primary" href="#questions/new">新增知识点</a>' +
       btn("下载模板", "sheetDownload", "template") +
       btn("导出题库", "sheetDownload", "export") +
       "</div>" +
@@ -392,8 +392,18 @@ async function page(k, id) {
     );
   }
   if (k === "banners") {
-    items = (await api("banners")).items;
+    const data = await api("banners");
+    items = data.items;
     return (
+      form(
+        "bannerTiming",
+        '<div class="bannerTiming">' +
+          num("轮播间隔（秒）", "seconds", data.seconds, 2, 60) +
+          '<input type="hidden" name="revision" value="' +
+          data.revision +
+          '"></div>',
+        "保存间隔",
+      ) +
       form(
         "upload",
         field("图片名称", "title") +
@@ -782,6 +792,12 @@ view.addEventListener("submit", async (e) => {
         go("questions");
         return;
       }
+      case "bannerTiming":
+        await api("banners/timing", {
+          seconds: Number(d.seconds),
+          revision: Number(d.revision),
+        });
+        break;
       case "upload":
         if (d.photo.size > 5 * 1024 * 1024) throw Error("图片超过 5 MB");
         await api("banners", {

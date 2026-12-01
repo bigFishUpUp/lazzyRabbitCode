@@ -22,6 +22,7 @@ from common.core import (
 from common.customize import entry_cards, level_progress, levels, save_levels
 from . import sheets
 from common.models import (
+    DEFAULT_BANNER_SECONDS,
     banners,
     check_capacity,
     question,
@@ -74,6 +75,8 @@ def edit_config(db, u):
     cfg = rules(db, True)
     need(b.get("revision") == cfg["revision"], "规则已被修改，请刷新", 409)
     data = rule_input(b)
+    if "banner_seconds" in cfg:
+        data["banner_seconds"] = cfg["banner_seconds"]
     check_capacity(db, data["count"])
     db.run(
         "UPDATE $settings SET revision=revision+1,body=%s WHERE id=1", (encode(data),)
@@ -134,7 +137,28 @@ def change_question(db, u, qid=None):
 @app.get("/api/banners")
 @endpoint("admin")
 def list_banners(db, u):
-    return {"items": banners(db, False)}
+    config = rules(db)
+    return {
+        "items": banners(db, False),
+        "seconds": config.get("banner_seconds", DEFAULT_BANNER_SECONDS),
+        "revision": config["revision"],
+    }
+
+
+@app.post("/api/banners/timing")
+@endpoint("admin", True)
+def update_banner_timing(db, u):
+    b = payload()
+    config = rules(db, True)
+    rev = config.pop("revision")
+    need(b.get("revision") == rev, "设置已被修改，请刷新", 409)
+    seconds = integer(b, "seconds", 2, 60)
+    config["banner_seconds"] = seconds
+    db.run(
+        "UPDATE $settings SET revision=revision+1,body=%s WHERE id=1", (encode(config),)
+    )
+    audit(db, u["id"], "设置轮播间隔", note=f"{seconds} 秒")
+    return {"seconds": seconds, "revision": rev + 1}
 
 
 @app.post("/api/banners")

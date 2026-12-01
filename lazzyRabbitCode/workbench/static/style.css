@@ -76,6 +76,22 @@ form {
   gap: 9px;
   flex-wrap: wrap;
 }
+.questionTools {
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.questionTools > * {
+  white-space: nowrap;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: clamp(7px, 2vw, 15px);
+}
+.bannerTiming {
+  max-width: 210px;
+}
 .row {
   justify-content: space-between;
 }

@@ -190,10 +190,21 @@ function levelCard(full = false) {
         : link("查看等级阶梯", "levels")),
   );
 }
+function carouselDots(count) {
+  if (count < 2) return "";
+  return (
+    '<div class="carouselDots" aria-hidden="true">' +
+    Array.from(
+      { length: Math.min(count, 3) },
+      (_, i) => "<span" + (i === 0 ? ' class="on"' : "") + "></span>",
+    ).join("") +
+    "</div>"
+  );
+}
 function home() {
   const list = publicData.banners;
   const banners = list.length
-    ? `<div class="slider"><div class="strip" tabindex="0" role="region" aria-label="学堂轮播图">${list.map((x) => `<div class="banner">${x.has_photo ? '<img draggable="false" src="' + base + "/media/" + x.id + '" alt="' + esc(x.title) + '">' : "<h2>" + esc(x.title) + "</h2>"}</div>`).join("")}</div></div>`
+    ? `<div class="slider"><div class="strip" tabindex="0" role="region" aria-label="学堂轮播图">${list.map((x) => `<div class="banner">${x.has_photo ? '<img draggable="false" src="' + base + "/media/" + x.id + '" alt="' + esc(x.title) + '">' : "<h2>" + esc(x.title) + "</h2>"}</div>`).join("")}</div>${carouselDots(list.length)}</div>`
     : "";
   return (
     "<h1>懒兔子的中医学堂</h1>" +
@@ -734,7 +745,10 @@ async function render() {
       default:
         html = home();
     }
-    if (version === renderVersion) root.innerHTML = html;
+    if (version === renderVersion) {
+      root.innerHTML = html;
+      scheduleCarousel(root.querySelector(".strip"));
+    }
   } catch (e) {
     if (version === renderVersion) {
       root.innerHTML = group(
@@ -1000,7 +1014,7 @@ setInterval(() => {
     refresh();
 }, 3500);
 let edgeTouch = null,
-  lastSwipe = 0;
+  carouselTimer;
 document.addEventListener(
   "touchstart",
   (e) => {
@@ -1025,7 +1039,7 @@ document.addEventListener(
     const dx = e.changedTouches[0].clientX - edge.x,
       dy = e.changedTouches[0].clientY - edge.y;
     if (Math.abs(dx) < 42 || Math.abs(dx) <= Math.abs(dy)) return;
-    lastSwipe = Date.now();
+    scheduleCarousel(edge.strip);
     if (edge.first && dx > 0)
       edge.strip.scrollTo({
         left: edge.strip.scrollWidth,
@@ -1039,25 +1053,49 @@ document.addEventListener(
 document.addEventListener("touchcancel", () => {
   edgeTouch = null;
 });
-setInterval(() => {
-  const s = document.querySelector(".strip");
-  if (
-    s &&
-    !edgeTouch &&
-    Date.now() - lastSwipe > 6000 &&
-    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    !s.matches(":focus-within") &&
-    !document.hidden &&
-    !(matchMedia("(hover:hover)").matches && s.matches(":hover")) &&
-    s.children.length > 1
-  )
-    s.scrollTo({
-      left:
-        ((Math.round(s.scrollLeft / s.clientWidth) + 1) % s.children.length) *
-        s.clientWidth,
-      behavior: "smooth",
-    });
-}, 6000);
+function scheduleCarousel(strip) {
+  clearTimeout(carouselTimer);
+  if (!strip || strip.children.length < 2) return;
+  carouselTimer = setTimeout(
+    () => {
+      if (!strip.isConnected) return;
+      if (
+        !edgeTouch &&
+        !document.hidden &&
+        !strip.matches(":focus-within") &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        !(matchMedia("(hover:hover)").matches && strip.matches(":hover"))
+      ) {
+        const current = Math.round(strip.scrollLeft / strip.clientWidth);
+        strip.scrollTo({
+          left: ((current + 1) % strip.children.length) * strip.clientWidth,
+          behavior: "smooth",
+        });
+      }
+      scheduleCarousel(strip);
+    },
+    (publicData?.banner_seconds ?? 6) * 1000,
+  );
+}
+root.addEventListener(
+  "scroll",
+  (event) => {
+    const strip = event.target;
+    if (!strip.matches(".strip") || !strip.clientWidth) return;
+    const dots = strip.parentElement.querySelectorAll(".carouselDots span");
+    if (!dots.length) return;
+    const index = Math.round(strip.scrollLeft / strip.clientWidth);
+    const nextDot =
+      index > 0 &&
+      index === strip.children.length - 1 &&
+      index % dots.length === 0
+        ? 1
+        : index % dots.length;
+    dots.forEach((dot, i) => dot.classList.toggle("on", i === nextDot));
+    scheduleCarousel(strip);
+  },
+  { capture: true, passive: true },
+);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refresh();
 });

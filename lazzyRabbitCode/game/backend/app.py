@@ -17,6 +17,7 @@ from common.core import (
 )
 from common.customize import entry_cards, level_progress, levels
 from common.models import (
+    DEFAULT_BANNER_SECONDS,
     RATINGS,
     STAGES,
     banner_bytes,
@@ -36,10 +37,12 @@ ai.routes(app)
 @app.get("/api/public")
 def public():
     with transaction() as db:
+        config = rules(db)
         return {
             "banners": banners(db),
+            "banner_seconds": config.get("banner_seconds", DEFAULT_BANNER_SECONDS),
             "entry_cards": entry_cards(db),
-            "rules": rules(db),
+            "rules": config,
             "stages": STAGES,
             "login_url": CONFIG.get("login_url", ""),
         }

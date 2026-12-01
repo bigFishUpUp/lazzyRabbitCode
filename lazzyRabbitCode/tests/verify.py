@@ -134,7 +134,25 @@ def run(args):
             passed("工作台登录、概览、题目增查改删与旧版本冲突")
             original_rules = A("config")
             A("config", dict(original_rules, count=25), status=422)
-            A("config", dict(original_rules, daily=10))
+            timing = A("banners")
+            assert (
+                timing["seconds"] == request(game, "/api/public")["banner_seconds"] == 6
+            )
+            A(
+                "banners/timing",
+                {"seconds": 1, "revision": timing["revision"]},
+                status=422,
+            )
+            A("banners/timing", {"seconds": 4, "revision": timing["revision"]})
+            A(
+                "banners/timing",
+                {"seconds": 5, "revision": timing["revision"]},
+                status=409,
+            )
+            A("config", dict(A("config"), daily=10))
+            assert request(game, "/api/public")["banner_seconds"] == 4
+            assert A("config")["banner_seconds"] == 4
+            passed("轮播间隔默认值、发布、越界和版本保护，修改闯关规则后仍保留")
             photo = base64.b64encode(
                 (ROOT / "game/frontend/assets/study.jpg").read_bytes()
             ).decode()
@@ -164,6 +182,16 @@ def run(args):
 
             book = load_workbook(BytesIO(A("questions/template")))
             sheet = book["题库"]
+            assert sheet["A2"].value == "示例行" and sheet["E2"].value == "桑叶"
+            assert sheet["E1"].comment.text.startswith("必填")
+            assert sheet["G1"].comment.text.startswith("选填")
+            A("questions/import", workbook_upload(book), status=422)
+            sheet["E2"] = "修改示例"
+            assert (
+                "清空题目编号"
+                in A("questions/import", workbook_upload(book), status=422)["error"]
+            )
+            sheet["E2"] = "桑叶"
             sheet.append(
                 [
                     None,
@@ -185,11 +213,11 @@ def run(args):
             )
             sheet.append([None, None, 2, "否", "错误行"])
             assert (
-                "第 3 行"
+                "第 4 行"
                 in A("questions/import", workbook_upload(book), status=422)["error"]
             )
             assert len(A("questions")["items"]) == 18
-            sheet.delete_rows(3)
+            sheet.delete_rows(4)
             assert A("questions/import", workbook_upload(book))["added"] == 1
             A("questions/import", workbook_upload(book), status=409)
             exported = load_workbook(BytesIO(A("questions/export")))
