@@ -4,7 +4,7 @@ import io
 import json
 from pathlib import Path
 from PIL import Image, ImageOps
-from flask import request, send_from_directory
+from flask import Response, request, send_from_directory
 from werkzeug.security import generate_password_hash
 from common.auth import auth_routes
 from common.core import (
@@ -19,8 +19,9 @@ from common.core import (
     payload,
     string,
 )
+from common.customize import entry_cards, level_progress, levels, save_levels
+from . import sheets
 from common.models import (
-    RANKS,
     banners,
     check_capacity,
     question,
@@ -141,6 +142,19 @@ def list_banners(db, u):
 def upload(db, u):
     b = payload()
     title = string(b, "title", 80)
+    photo = image_data(b)
+    bid = ident()
+    rules(db, True)
+    pos = db.one("SELECT COALESCE(MAX(pos),-1)+1 n FROM $banners")["n"]
+    db.run(
+        "INSERT INTO $banners VALUES(%s,%s,'image/jpeg',%s,%s,1)",
+        (bid, title, photo, pos),
+    )
+    audit(db, u["id"], "上传轮播", bid)
+    return {"id": bid}
+
+
+def image_data(b):
     try:
         raw = base64.b64decode(b.get("data", ""), validate=True)
         need(len(raw) <= 5 * 1024 * 1024, "图片超过 5 MB")
@@ -163,15 +177,7 @@ def upload(db, u):
         Image.DecompressionBombError,
     ):
         need(False, "文件无法解析为图片")
-    bid = ident()
-    rules(db, True)
-    pos = db.one("SELECT COALESCE(MAX(pos),-1)+1 n FROM $banners")["n"]
-    db.run(
-        "INSERT INTO $banners VALUES(%s,%s,'image/jpeg',%s,%s,1)",
-        (bid, title, buf.getvalue(), pos),
-    )
-    audit(db, u["id"], "上传轮播", bid)
-    return {"id": bid}
+    return buf.getvalue()
 
 
 @app.post("/api/banners/<bid>")
@@ -211,8 +217,9 @@ def users(db, u):
         "ORDER BY u.created DESC,u.id LIMIT 50 OFFSET %s",
         (search, search, search, page * 50),
     )
+    ladder = levels(db)["items"]
     for r in rows:
-        r["rank"] = RANKS[r["clears"]]
+        r.update(level_progress(ladder, int(r["answers"])))
     return {"items": rows}
 
 
@@ -343,6 +350,67 @@ def withdraw(db, u, rid):
     )
     audit(db, u["id"], "撤回核对提议", rid)
     return {"ok": True}
+
+
+@app.get("/api/entrycards")
+@endpoint("admin")
+def entry_card_list(db, u):
+    return {"items": entry_cards(db)}
+
+
+@app.get("/api/entrycards/<slot>/preview")
+@endpoint("admin")
+def preview_entry_card(db, u, slot):
+    row = db.one("SELECT photo FROM $entrycards WHERE slot=%s", (slot,))
+    need(row, "图片不存在", 404)
+    return Response(row["photo"], mimetype="image/jpeg")
+
+
+@app.post("/api/entrycards/<slot>")
+@endpoint("admin", True)
+def change_entry_card(db, u, slot):
+    need(slot in ("study", "game"), "卡片不存在", 404)
+    b = payload()
+    rules(db, True)
+    old = entry_cards(db).get(slot)
+    need("version" in b and b["version"] == old, "背景已修改，请刷新", 409)
+    if b.get("reset") is True:
+        db.run("DELETE FROM $entrycards WHERE slot=%s", (slot,))
+    else:
+        db.run(
+            "REPLACE INTO $entrycards VALUES(%s,%s,%s)", (slot, ident(), image_data(b))
+        )
+    audit(db, u["id"], "更新首页背景", slot)
+    return {"items": entry_cards(db)}
+
+
+@app.get("/api/levels")
+@endpoint("admin")
+def list_levels(db, u):
+    return levels(db)
+
+
+@app.post("/api/levels")
+@endpoint("admin", True)
+def publish_levels(db, u):
+    result = save_levels(db, payload())
+    audit(db, u["id"], "发布等级阶梯", str(result["revision"]))
+    return result
+
+
+@app.get("/api/questions/template")
+@app.get("/api/questions/export")
+@endpoint("admin")
+def export_questions(db, u):
+    return sheets.download(db, template=request.path.endswith("/template"))
+
+
+@app.post("/api/questions/import")
+@endpoint("admin", True)
+def import_questions(db, u):
+    result = sheets.import_questions(db, payload().get("data"))
+    audit(db, u["id"], "导入题库", note=encode(result))
+    return result
 
 
 @app.get("/api/audit")

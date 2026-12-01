@@ -1,6 +1,21 @@
 * {
   box-sizing: border-box;
 }
+.entryPreview {
+  width: min(100%, 330px);
+  display: block;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.uploadHint {
+  margin: 0 0 8px;
+  color: #5a6758;
+  font-size: 14px;
+}
+.levelRow {
+  align-items: end;
+  margin: 12px 0;
+}
 body {
   margin: 0;
   background: #f7f7ee;

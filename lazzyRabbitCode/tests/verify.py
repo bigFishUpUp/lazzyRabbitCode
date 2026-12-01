@@ -3,6 +3,7 @@
 import argparse
 import base64
 import concurrent.futures
+from io import BytesIO
 import hashlib
 import hmac
 import json
@@ -87,6 +88,7 @@ def run(args):
         from common.init import initialize
         from game.backend.worker import sweep
         from common import points
+        from openpyxl import load_workbook
 
         procs = []
         try:
@@ -143,6 +145,93 @@ def run(args):
             request(game, "/api/media/" + bid, status=404)
             A("banners/" + bid, {"action": "delete"})
             passed("规则校验发布、轮播上传排序停用删除与图片读取")
+            for slot in ("study", "game"):
+                new = A("entrycards/" + slot, {"version": None, "data": photo})[
+                    "items"
+                ][slot]
+                assert request(game, "/api/public")["entry_cards"][slot] == new
+                uri = f"/api/entry-media/{slot}/{new}"
+                assert request(game, uri) == A(f"entrycards/{slot}/preview")
+                A("entrycards/" + slot, {"version": None, "reset": True}, status=409)
+                A("entrycards/" + slot, {"version": new, "reset": True})
+                request(game, uri, status=404)
+            passed("两个首页卡片独立上传、预览、发布、冲突校验与恢复默认")
+
+            def workbook_upload(book):
+                buf = BytesIO()
+                book.save(buf)
+                return {"data": base64.b64encode(buf.getvalue()).decode()}
+
+            book = load_workbook(BytesIO(A("questions/template")))
+            sheet = book["题库"]
+            sheet.append(
+                [
+                    None,
+                    None,
+                    1,
+                    "否",
+                    "验收表格卡",
+                    "入门",
+                    None,
+                    None,
+                    None,
+                    "从表格导入的题面",
+                    "甲",
+                    "乙",
+                    "丙",
+                    "A",
+                    "知识说明",
+                ]
+            )
+            sheet.append([None, None, 2, "否", "错误行"])
+            assert (
+                "第 3 行"
+                in A("questions/import", workbook_upload(book), status=422)["error"]
+            )
+            assert len(A("questions")["items"]) == 18
+            sheet.delete_rows(3)
+            assert A("questions/import", workbook_upload(book))["added"] == 1
+            A("questions/import", workbook_upload(book), status=409)
+            exported = load_workbook(BytesIO(A("questions/export")))
+            assert A("questions/import", workbook_upload(exported))["unchanged"] == 19
+            for row in exported["题库"].iter_rows(min_row=2):
+                if row[4].value == "验收表格卡":
+                    row[4].value = "导出回填改名"
+            assert A("questions/import", workbook_upload(exported))["updated"] == 1
+            A("questions/import", workbook_upload(exported), status=409)
+            row = next(
+                q for q in A("questions")["items"] if q["title"] == "导出回填改名"
+            )
+            A("questions/" + row["id"], {"rev": row["rev"]}, method="DELETE")
+            passed("XLSX 模板、导出、全量回填、校验回滚、重复和旧版本保护")
+
+            ladder = A("levels")
+            A(
+                "levels",
+                {
+                    "revision": ladder["revision"],
+                    "items": [
+                        {"name": "初学", "answers": 0},
+                        {"name": "首阶", "answers": 0},
+                    ],
+                },
+                status=422,
+            )
+            changed = A(
+                "levels",
+                {
+                    "revision": ladder["revision"],
+                    "items": [
+                        {"name": "初学", "answers": 0},
+                        {"name": "首阶", "answers": 1},
+                        {"name": "二阶", "answers": 3},
+                    ],
+                },
+            )
+            initialize(admin_pw)
+            assert A("levels") == changed
+            A("levels", ladder, status=409)
+            passed("等级阶梯门槛、编辑冲突及重复部署保留")
             uid = A(
                 "users",
                 dict(
@@ -167,6 +256,20 @@ def run(args):
                 return request(game, "/api/" + path, data, player, **kw)
 
             assert G("me")["stock"] == 2
+            assert G("me")["progress"]["next"]["answers"] == 1
+            G(
+                "ai",
+                {"messages": [{"role": "assistant", "content": "验证角色"}]},
+                status=422,
+            )
+            if not cfg.get("deepseek", {}).get("api_key") and not os.getenv(
+                "DEEPSEEK_API_KEY"
+            ):
+                G(
+                    "ai",
+                    {"messages": [{"role": "user", "content": "什么是节气？"}]},
+                    status=503,
+                )
             request(ops, "/api/dashboard", token=player, status=401)
             request(game, "/api/me", token=admin, status=401)
             request(
@@ -373,7 +476,8 @@ def run(args):
             points.deliver_one()
             assert calls == [sid] and G("me")["stats"]["points"] == 100
             play(3)
-            assert G("me")["level"] == 4
+            assert G("me")["clears"] == 3
+            assert G("me")["level"] == 3 and G("me")["progress"]["next"] is None
             G("rounds", {"stage": 3, "practice": False}, status=409)
             G("rounds", {"stage": 4, "practice": False}, status=422)
             passed("末题护符救回、所有等级、成功业务回执与重复领取保护")
@@ -384,6 +488,12 @@ def run(args):
                     LR_OPS_TEST_URL=ops,
                     LR_ADMIN_TEST_PASSWORD=admin_pw,
                     LR_USER_TEST_PASSWORD=user_pw,
+                    LR_VERIFY_LIVE_AI="1"
+                    if (
+                        cfg.get("deepseek", {}).get("api_key")
+                        or os.getenv("DEEPSEEK_API_KEY")
+                    )
+                    else "0",
                 )
                 subprocess.run(
                     ["node", str(ROOT / "tests/browser.cjs")], env=env, check=True
@@ -408,5 +518,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=str(ROOT / ".private/config.json"))
     parser.add_argument("--browser", action="store_true")
-    parser.add_argument("--deployment-ports", action="store_true", help="使用 1818/1819 验证实际监听端口")
+    parser.add_argument(
+        "--deployment-ports",
+        action="store_true",
+        help="使用 1818/1819 验证实际监听端口",
+    )
     run(parser.parse_args())

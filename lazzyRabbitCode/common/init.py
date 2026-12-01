@@ -5,6 +5,8 @@ import os
 from werkzeug.security import generate_password_hash
 from .core import ROOT, PREFIX, encode, ident, transaction
 
+from .customize import DEFAULT_LEVELS
+
 DEFAULTS = dict(
     study=5, count=5, seconds=180, need=4, daily=1, reward=50, shield=True, cap=1
 )
@@ -19,6 +21,9 @@ def initialize(admin_password=None):
             for statement in (ROOT / "common/schema.sql").read_text("utf8").split(";"):
                 if statement.strip():
                     db.run(statement)
+            db.run(
+                "INSERT IGNORE INTO $levels VALUES(1,1,%s)", (encode(DEFAULT_LEVELS),)
+            )
             # The marker is written in the same transaction as the seed rows.
             if not db.one("SELECT id FROM $settings WHERE id=1"):
                 for row in json.loads((ROOT / "common/seed.json").read_text("utf8")):

@@ -2,7 +2,6 @@ import json
 from .core import flag, integer, need, string
 
 STAGES = ["识字入门", "节令拾趣", "典籍寻踪"]
-RANKS = ["初学者", "识草人", "节令通", "典籍达人"]
 RATINGS = {"again": 1, "maybe": 3, "know": 7}
 
 

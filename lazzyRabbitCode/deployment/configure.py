@@ -1,4 +1,4 @@
-"""Install once, leaving existing shop credentials and settings intact on upgrade."""
+"""Install configuration and optionally update the protected DeepSeek key."""
 
 import getpass
 import json
@@ -7,17 +7,24 @@ import sys
 from pathlib import Path
 
 src, dst = map(Path, sys.argv[1:3])
-if dst.exists():
+setup_ai = os.environ.get("LAZY_SETUP_DEEPSEEK") == "1"
+if dst.exists() and not setup_ai:
     print("沿用已有服务配置")
     sys.exit(0)
-source = (
-    Path(os.environ["LAZY_CONFIG_SOURCE"])
-    if os.environ.get("LAZY_CONFIG_SOURCE")
-    else src / ".private/config.json"
-)
-config = json.loads(
-    (source if source.exists() else src / "config.example.json").read_text("utf-8-sig")
-)
+if dst.exists():
+    source = dst
+else:
+    source = Path(
+        os.environ.get("LAZY_CONFIG_SOURCE", str(src / ".private/config.json"))
+    )
+    if not source.exists():
+        source = src / "config.example.json"
+config = json.loads(source.read_text("utf-8-sig"))
+if setup_ai:
+    key = getpass.getpass("DeepSeek API 密钥（输入不可见）: ").strip()
+    if not key:
+        raise SystemExit("未输入 DeepSeek 密钥，配置未写入")
+    config.setdefault("deepseek", {})["api_key"] = key
 if not config["mysql"]["password"]:
     config["mysql"]["password"] = getpass.getpass("MySQL 密码: ")
 if not config["mysql"]["password"]:

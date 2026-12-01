@@ -26,5 +26,6 @@
     "account_type": null
   },
   "login_bridge_secret": "",
-  "login_url": ""
+  "login_url": "",
+  "deepseek": { "api_key": "", "model": "deepseek-flash" }
 }

@@ -29,6 +29,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await p.getByRole("button", { name: "登录", exact: true }).click();
     await p.locator(".metrics").waitFor();
     await p.locator('nav a[href="#questions"]').click();
+    const download = p.waitForEvent("download");
+    await p.getByRole("button", { name: "下载模板" }).click();
+    assert.equal((await download).suggestedFilename(), "题库模板.xlsx");
     await p.getByRole("link", { name: "新增知识点" }).click();
     const title = "浏览器验收卡";
     for (const [k, v] of Object.entries({
@@ -63,6 +66,30 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       .setInputFiles(path.join(__dirname, "../game/frontend/assets/game.jpg"));
     await p.getByRole("button", { name: "上传并展示" }).click();
     await p.locator(".line").filter({ hasText: "浏览器轮播" }).waitFor();
+    await p.getByText("建议 1400 × 500 像素", { exact: false }).waitFor();
+    await p.locator('nav a[href="#entrycards"]').click();
+    const studyPhoto = p.locator("#entryPhoto-study");
+    await studyPhoto
+      .getByText("建议 1240 × 800 像素", { exact: false })
+      .waitFor();
+    await studyPhoto
+      .locator("[type=file]")
+      .setInputFiles(path.join(__dirname, "../game/frontend/assets/study.jpg"));
+    await studyPhoto.getByRole("button", { name: "保存背景" }).click();
+    await p.locator(".entryPreview").waitFor();
+    await p.locator('nav a[href="#levels"]').click();
+    await p.getByRole("button", { name: "添加等级" }).click();
+    await p.locator("[name=levelName]").last().fill("浏览器新阶");
+    await p.locator("[name=levelAnswers]").last().fill("200");
+    await Promise.all([
+      p.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/levels") &&
+          r.request().method() === "POST" &&
+          r.ok(),
+      ),
+      p.getByRole("button", { name: "发布等级" }).click(),
+    ]);
     await p.locator('nav a[href="#users"]').click();
     await p
       .locator("tr")
@@ -88,7 +115,37 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await h.goto(url);
     await h.locator(".studyEntry").waitFor();
     assert.equal(await h.locator(".banner").count(), 3);
-    await h.locator(".dot").last().click();
+    assert.equal(await h.locator(".dots,.pause").count(), 0);
+    assert.match(
+      await h
+        .locator(".studyEntry")
+        .evaluate((el) => getComputedStyle(el).backgroundImage),
+      /entry-media\/study/,
+    );
+    await h
+      .locator(".strip")
+      .evaluate((el) =>
+        el.scrollTo({ left: el.clientWidth, behavior: "instant" }),
+      );
+    assert(await h.locator(".strip").evaluate((el) => el.scrollLeft > 0));
+    await h.getByRole("button", { name: "问AI" }).click();
+    await h.getByRole("dialog").waitFor();
+    if (process.env.LR_VERIFY_LIVE_AI === "1") {
+      for (const [index, question] of [
+        "用一句话介绍二十四节气。",
+        "刚才说的是什么，用四个字概括。",
+      ].entries()) {
+        await h.locator("#aiInput").fill(question);
+        await h.getByRole("button", { name: "发送" }).click();
+        await h
+          .locator(".aiBubble.assistant")
+          .nth(index)
+          .waitFor({ timeout: 32000 });
+      }
+      await h.getByRole("button", { name: "新对话" }).click();
+      assert.equal(await h.locator(".aiBubble").count(), 0);
+    }
+    await h.getByRole("button", { name: "关闭", exact: true }).click();
     await h.locator(".studyEntry").click();
     await h.locator(".card.front").click();
     await h.locator(".rate.know,.know").first().waitFor();
@@ -114,6 +171,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     }
     await h.getByRole("link", { name: "返回闯关手册" }).waitFor();
     await h.locator('nav a[href="#me"]').click();
+    await h.getByRole("link", { name: "查看等级阶梯" }).click();
+    await h.locator(".rankSteps").getByText("浏览器新阶").waitFor();
+    await h.getByRole("link", { name: "‹ 个人中心" }).click();
     await h.getByRole("link", { name: "答题历史" }).click();
     await h.locator('a[href^="#round/"]').first().waitFor();
     assert(
@@ -123,7 +183,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS 浏览器实际按钮：管理员登录、题目增改删、规则、上传、护符、file:// H5、翻卡续学、账号、练习结算及历史",
+      "PASS 浏览器实际按钮：管理员登录、表格模板、尺寸标注、背景替换、无圆点轮播、等级发布与查看、多轮 AI、翻卡、护符、练习与历史",
     );
   } finally {
     await browser.close();

@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pymysql
-from flask import Flask, g, jsonify, request
+from flask import Flask, Response, g, jsonify, request
 from pymysql.cursors import DictCursor
 from werkzeug.exceptions import HTTPException
 
@@ -153,7 +153,9 @@ def audit(db, actor, action, target="", note=""):
     )
 
 
-def endpoint(realm, write=False):
+def endpoint(realm, write=False, *, detached=False):
+    assert not (write and detached)
+
     def decorator(fn):
         @wraps(fn)
         def view(**kwargs):
@@ -168,13 +170,24 @@ def endpoint(realm, write=False):
                 actor = session["owner"]
                 table = "$admins" if realm == "admin" else "$users"
                 user = db.one(
-                    "SELECT * FROM " + table + " WHERE id=%s FOR UPDATE", (actor,)
+                    "SELECT * FROM "
+                    + table
+                    + " WHERE id=%s"
+                    + ("" if detached else " FOR UPDATE"),
+                    (actor,),
                 )
                 need(user, "账户不可用", 401)
                 if realm == "admin" and user["role"] != "admin":
                     group = request.path.split("/")[2]
                     roles = {
-                        "editor": {"questions", "banners", "config", "dashboard"},
+                        "editor": {
+                            "questions",
+                            "banners",
+                            "config",
+                            "dashboard",
+                            "entrycards",
+                            "levels",
+                        },
                         "support": {"users", "rounds", "dashboard"},
                         "finance": {"rewards", "audit", "dashboard"},
                         "viewer": {
@@ -186,6 +199,8 @@ def endpoint(realm, write=False):
                             "rewards",
                             "dashboard",
                             "audit",
+                            "entrycards",
+                            "levels",
                         },
                     }
                     common = group in ("logout", "staff")
@@ -215,13 +230,15 @@ def endpoint(realm, write=False):
                     if old:
                         need(old["fingerprint"] == fp, "请求编号冲突", 409)
                         return jsonify(json.loads(old["result"]))
-                result = fn(db, user, **kwargs)
+                result = None if detached else fn(db, user, **kwargs)
                 if write:
                     db.run(
                         "INSERT INTO $requests VALUES(%s,%s,%s,%s,%s)",
                         (actor, req, fp, encode(result), db.now()),
                     )
-                return jsonify(result)
+            if detached:
+                result = fn(user, **kwargs)
+            return result if isinstance(result, Response) else jsonify(result)
 
         return view
 

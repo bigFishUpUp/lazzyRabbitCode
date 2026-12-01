@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>懒兔子的中医学堂</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=20261201" />
   </head>
   <body>
     <main id="app"><p>正在打开学堂…</p></main>
@@ -18,8 +18,33 @@
         ><a href="#map">闯关</a><a href="#me">我的</a>
       </nav>
     </div>
+    <button id="askAI" type="button" aria-haspopup="dialog" hidden>问AI</button>
+    <dialog id="aiPanel" aria-labelledby="aiTitle">
+      <header>
+        <h2 id="aiTitle">问AI</h2>
+        <div>
+          <button class="sub" id="aiNew" type="button">新对话</button>
+          <button class="sub" id="aiClose" type="button" aria-label="关闭">
+            ×
+          </button>
+        </div>
+      </header>
+      <div id="aiLog" role="log" aria-label="对话记录" tabindex="0"></div>
+      <p id="aiStatus" role="status"></p>
+      <form id="aiForm">
+        <textarea
+          id="aiInput"
+          aria-label="输入中医知识问题"
+          placeholder="想问什么？"
+          maxlength="600"
+          rows="2"
+          required
+        ></textarea>
+        <button id="aiSend" type="submit">发送</button>
+      </form>
+    </dialog>
     <div id="notice" role="status"></div>
     <script src="config.js"></script>
-    <script src="app.js"></script>
+    <script src="app.js?v=20261201"></script>
   </body>
 </html>

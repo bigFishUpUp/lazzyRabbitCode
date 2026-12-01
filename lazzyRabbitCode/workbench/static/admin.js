@@ -6,6 +6,8 @@ const pages = {
   users: "学员",
   questions: "题库",
   banners: "首页轮播",
+  entrycards: "首页卡片",
+  levels: "等级阶梯",
   config: "闯关与道具",
   rounds: "答题记录",
   rewards: "积分对账",
@@ -180,7 +182,97 @@ function pager(section, n, page) {
     "</div>"
   );
 }
+async function downloadQuestions(kind) {
+  const res = await fetch("api/questions/" + kind, {
+    headers: { Authorization: "Bearer " + token },
+    cache: "no-store",
+  });
+  if (!res.ok) throw Error((await res.json()).error || "下载失败");
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = kind === "template" ? "题库模板.xlsx" : "题库导出.xlsx";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+}
+function levelRow(idx, item = {}) {
+  return (
+    '<div class="fields levelRow">' +
+    field(
+      "名称",
+      "levelName",
+      item.name || "",
+      "text",
+      "required maxlength=24",
+    ) +
+    num("累计答题门槛", "levelAnswers", item.answers ?? "", 0, 1000000) +
+    btn("移除", "removeLevel", "", idx === 0) +
+    "</div>"
+  );
+}
 async function page(k, id) {
+  if (k === "entrycards") {
+    const { items: cards } = await api("entrycards");
+    return (
+      await Promise.all(
+        Object.entries({ study: "开始学习", game: "立即闯关" }).map(
+          async ([slot, name]) => {
+            let preview = "";
+            if (cards[slot]) {
+              const res = await fetch("api/entrycards/" + slot + "/preview", {
+                headers: { Authorization: "Bearer " + token },
+                cache: "no-store",
+              });
+              if (res.ok) preview = await photoData(await res.blob());
+            }
+            return box(
+              "<h2>" +
+                name +
+                "</h2>" +
+                (preview
+                  ? '<img class="entryPreview" alt="" src="data:image/jpeg;base64,' +
+                    preview +
+                    '">'
+                  : "<p>默认背景</p>") +
+                form(
+                  "entryPhoto-" + slot,
+                  '<input type="hidden" name="slot" value="' +
+                    slot +
+                    '">' +
+                    '<input type="hidden" name="version" value="' +
+                    esc(cards[slot] || "") +
+                    '">' +
+                    field(
+                      "替换背景",
+                      "photo",
+                      "",
+                      "file",
+                      'required accept="image/jpeg,image/png,image/webp"',
+                    ) +
+                    '<p class="uploadHint">建议 1240 × 800 像素（31:20），5 MB 以内</p>' +
+                    (cards[slot] ? btn("恢复默认", "resetEntry", slot) : ""),
+                  "保存背景",
+                ),
+            );
+          },
+        ),
+      )
+    ).join("");
+  }
+  if (k === "levels") {
+    const data = await api("levels");
+    return form(
+      "rankForm",
+      '<input type="hidden" name="revision" value="' +
+        data.revision +
+        '">' +
+        '<div id="levelRows">' +
+        data.items.map((item, idx) => levelRow(idx, item)).join("") +
+        "</div>" +
+        btn("添加等级", "addLevel"),
+      "发布等级",
+    );
+  }
   if (k === "dashboard") {
     const d = await api("dashboard");
     return (
@@ -268,6 +360,15 @@ async function page(k, id) {
     }
     return (
       link("新增知识点", "questions/new") +
+      '<div class="actions">' +
+      btn("下载模板", "sheetDownload", "template") +
+      btn("导出题库", "sheetDownload", "export") +
+      "</div>" +
+      form(
+        "sheetImport",
+        field("导入题库", "sheet", "", "file", 'required accept=".xlsx"'),
+        "导入表格",
+      ) +
       form(
         "search",
         field("查找题目", "search", search, "search", ""),
@@ -296,7 +397,7 @@ async function page(k, id) {
       form(
         "upload",
         field("图片名称", "title") +
-          '<label>横向照片（最多 5 MB）<input type="file" accept="image/jpeg,image/png,image/webp" required name="photo"></label>',
+          '<label>轮播图片<input type="file" accept="image/jpeg,image/png,image/webp" required name="photo"></label><p class="uploadHint">建议 1400 × 500 像素（14:5），5 MB 以内</p>',
         "上传并展示",
       ) +
       box(
@@ -444,7 +545,14 @@ async function draw() {
         role === "viewer" ||
         (
           {
-            editor: ["dashboard", "questions", "config", "banners"],
+            editor: [
+              "dashboard",
+              "questions",
+              "config",
+              "banners",
+              "entrycards",
+              "levels",
+            ],
             support: ["dashboard", "users", "rounds"],
             finance: ["dashboard", "rewards", "audit"],
           }[role] || []
@@ -474,7 +582,7 @@ async function draw() {
           .forEach((el) => (el.disabled = true));
         view
           .querySelectorAll(
-            'button[data-act]:not([data-act="detail"]),a[href="#users/new"],a[href="#questions/new"]',
+            'button[data-act]:not([data-act="detail"]):not([data-act="sheetDownload"]),a[href="#users/new"],a[href="#questions/new"]',
           )
           .forEach((el) => (el.hidden = true));
       }
@@ -493,6 +601,23 @@ view.addEventListener("click", async (e) => {
   const { act, id } = el.dataset;
   busy = true;
   try {
+    if (act === "sheetDownload") return await downloadQuestions(id);
+    if (act === "addLevel") {
+      const rows = $("levelRows");
+      if (rows.children.length >= 30) throw Error("最多可设置 30 级");
+      rows.insertAdjacentHTML("beforeend", levelRow(rows.children.length));
+      rows.lastElementChild.querySelector("input").focus();
+      return;
+    }
+    if (act === "removeLevel") {
+      el.closest(".levelRow").remove();
+      return;
+    }
+    if (act === "resetEntry") {
+      const version = el.closest("form").elements.version.value;
+      await api("entrycards/" + id, { version, reset: true });
+      return await draw();
+    }
     if (act === "redraw") return await draw();
     if (act === "cancel") {
       inline("");
@@ -585,7 +710,7 @@ function photoData(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result.split(",")[1]);
-    r.onerror = () => reject(Error("读取图片失败"));
+    r.onerror = () => reject(Error("读取文件失败"));
     r.readAsDataURL(file);
   });
 }
@@ -596,7 +721,34 @@ view.addEventListener("submit", async (e) => {
   const f = e.target,
     d = Object.fromEntries(new FormData(f));
   try {
-    switch (f.id) {
+    switch (f.id.split("-")[0]) {
+      case "entryPhoto":
+        if (d.photo.size > 5 * 1024 * 1024) throw Error("图片超过 5 MB");
+        await api("entrycards/" + d.slot, {
+          version: d.version || null,
+          data: await photoData(d.photo),
+        });
+        break;
+      case "rankForm": {
+        const items = [...f.querySelectorAll(".levelRow")].map((row) => ({
+          name: row.querySelector('[name="levelName"]').value,
+          answers: Number(row.querySelector('[name="levelAnswers"]').value),
+        }));
+        await api("levels", { revision: Number(d.revision), items });
+        break;
+      }
+      case "sheetImport": {
+        if (!d.sheet.size || d.sheet.size > 5 * 1024 * 1024)
+          throw Error("请选择不超过 5 MB 的 XLSX 表格");
+        const result = await api("questions/import", {
+          data: await photoData(d.sheet),
+        });
+        await draw();
+        msg(
+          `已导入 · 新增 ${result.added} · 更新 ${result.updated} · 未变更 ${result.unchanged}`,
+        );
+        return;
+      }
       case "login": {
         const out = await api("login", d);
         token = out.token;

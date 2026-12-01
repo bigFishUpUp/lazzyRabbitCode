@@ -48,8 +48,6 @@ cp -R "$src/common" "$release/common"
 cp "$src/serve.py" "$src/requirements.txt" "$release/"
 if [[ "$role" == game ]]; then
   mkdir "$release/game"; cp "$src/game/__init__.py" "$release/game/";cp -R "$src/game/backend" "$release/game/backend"
-  install -d /var/www/lazy-rabbit
-  cp -R "$src/game/frontend/." /var/www/lazy-rabbit/
 else cp -R "$src/workbench" "$release/workbench"; fi
 "$py" -m venv "$release/.venv"
 "$release/.venv/bin/python" -m pip install --disable-pip-version-check -r "$release/requirements.txt"
@@ -100,6 +98,11 @@ if [[ "$ok" != 1 ]];then
   echo '健康检查失败';exit 1
 fi
 if [[ "$role" == game ]]; then systemctl enable lazy-rabbit-points;systemctl restart lazy-rabbit-points;systemctl is-active --quiet lazy-rabbit-points;fi
+if [[ "$role" == game ]]; then
+  step=发布手机页面
+  install -d /var/www/lazy-rabbit
+  cp -R "$src/game/frontend/." /var/www/lazy-rabbit/
+fi
 step=公网入口
 if [[ "${LAZY_EXTERNAL_PROXY:-0}" != 1 ]];then bash "$src/deployment/https.sh";fi
 echo "$unit 已运行，监听 $port，已设置开机自启"

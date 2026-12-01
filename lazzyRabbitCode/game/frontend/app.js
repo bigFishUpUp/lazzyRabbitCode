@@ -67,8 +67,7 @@ let libFilter = "all",
   tabWrong = false,
   locked = false,
   renderVersion = 0,
-  deadline = 0,
-  slidePaused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  deadline = 0;
 const pending = new Map();
 function notice(msg) {
   const el = document.querySelector("#notice");
@@ -83,8 +82,10 @@ async function api(path, data, method = data === undefined ? "GET" : "POST") {
   const retryId = key + "|" + method + "|" + path + "|" + body;
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
-    if (!pending.has(retryId)) pending.set(retryId, crypto.randomUUID());
-    headers["Idempotency-Key"] = pending.get(retryId);
+    if (path !== "/ai") {
+      if (!pending.has(retryId)) pending.set(retryId, crypto.randomUUID());
+      headers["Idempotency-Key"] = pending.get(retryId);
+    }
   }
   let res;
   try {
@@ -102,6 +103,7 @@ async function api(path, data, method = data === undefined ? "GET" : "POST") {
   if (res.status < 500) pending.delete(retryId);
   if (!res.ok) {
     if (res.status === 401 && path !== "/login" && key) {
+      if (path === "/ai") aiTurns = [];
       key = null;
       save("lr-player-v1", null);
     }
@@ -119,6 +121,7 @@ async function ensureAccount() {
   await guestRequest;
 }
 function storeToken(t) {
+  if (key !== t) resetAI();
   key = t;
   save("lr-player-v1", t);
   pending.clear();
@@ -139,24 +142,78 @@ function setNav(route) {
     .querySelectorAll("nav a")
     .forEach((a) => a.classList.toggle("on", a.hash === "#" + tab));
 }
+function entryBackground(slot) {
+  const version = publicData.entry_cards?.[slot];
+  return /^[a-f0-9]{32}$/.test(version)
+    ? ' style="--card-image:url(' +
+        esc(base + "/entry-media/" + slot + "/" + version) +
+        ')"'
+    : "";
+}
+function levelCard(full = false) {
+  const { answers, current, next, items } = me.progress;
+  return group(
+    '<div class="row"><h2>等级进度</h2>' +
+      badge("Lv." + me.level + " " + me.rank) +
+      "</div>" +
+      "<p>已答 " +
+      answers +
+      " 题" +
+      (next
+        ? " · 距 " +
+          esc(next.name) +
+          " 还差 " +
+          (next.answers - answers) +
+          " 题"
+        : " · 已达最高等级") +
+      "</p>" +
+      '<progress aria-label="当前等级进度" max="' +
+      (next ? next.answers - current : 1) +
+      '" value="' +
+      (next ? answers - current : 1) +
+      '"></progress>' +
+      (full
+        ? '<ol class="rankSteps">' +
+          items
+            .map(
+              (item, i) =>
+                "<li" +
+                (i + 1 === me.level ? ' aria-current="step"' : "") +
+                "><b>" +
+                esc(item.name) +
+                "</b><span>" +
+                item.answers +
+                " 题</span></li>",
+            )
+            .join("") +
+          "</ol>"
+        : link("查看等级阶梯", "levels")),
+  );
+}
 function home() {
   const list = publicData.banners;
   const banners = list.length
-    ? `<div class="slider"><div class="strip">${list.map((x) => `<div class="banner">${x.has_photo ? '<img draggable="false" src="' + base + "/media/" + x.id + '" alt="' + esc(x.title) + '">' : "<h2>" + esc(x.title) + "</h2>"}</div>`).join("")}</div>${list.length > 1 ? '<div class="dots">' + list.map((x, i) => button("●", "slide", i, "dot")).join("") + "</div>" + button(slidePaused ? "播放" : "暂停", "pause", "", "pause") : ""}</div>`
+    ? `<div class="slider"><div class="strip" tabindex="0" role="region" aria-label="学堂轮播图">${list.map((x) => `<div class="banner">${x.has_photo ? '<img draggable="false" src="' + base + "/media/" + x.id + '" alt="' + esc(x.title) + '">' : "<h2>" + esc(x.title) + "</h2>"}</div>`).join("")}</div></div>`
     : "";
   return (
     "<h1>懒兔子的中医学堂</h1>" +
     banners +
-    '<div class="tiles"><a class="entry studyEntry" href="#study"><b>开始学习</b><small>' +
+    '<div class="tiles"><a class="entry studyEntry" href="#study"' +
+    entryBackground("study") +
+    "><b>开始学习</b><small>" +
     publicData.rules.study +
-    ' 张知识卡</small></a><a class="entry gameEntry" href="#map"><b>立即闯关</b><small>' +
+    ' 张知识卡</small></a><a class="entry gameEntry" href="#map"' +
+    entryBackground("game") +
+    "><b>立即闯关</b><small>" +
     publicData.rules.count +
     " 题 · " +
     clock(publicData.rules.seconds) +
     "</small></a></div>" +
     group(
       '<div class="row"><h2>我的进度</h2>' +
-        badge(me.rank) +
+        '<a class="badge" href="#levels">' +
+        esc(me.rank) +
+        "</a>" +
         "</div>" +
         link("知识卡库 · 已学 " + me.stats.learned + " 张", "library") +
         link("闯关手册 · 已通 " + me.clears + " 关", "map") +
@@ -477,6 +534,7 @@ function personal() {
           .join("") +
         "</div>",
     ) +
+    levelCard() +
     group("<h2>转入动态</h2>" + rewardRows(rewards.slice(0, 2), false)) +
     link("答题历史", "history") +
     link("错题本", "wrong") +
@@ -578,6 +636,7 @@ async function render() {
     p = route || "home";
   dock.innerHTML = "";
   setNav(p);
+  document.querySelector("#askAI").hidden = p !== "home";
   try {
     await ensureAccount();
     const [pub, user] = await Promise.all([api("/public"), api("/me")]);
@@ -625,6 +684,9 @@ async function render() {
         html = roundPage();
         break;
       }
+      case "levels":
+        html = link("‹ 个人中心", "me", "") + levelCard(true);
+        break;
       case "me":
       case "wallet": {
         const data = await api("/rewards");
@@ -690,17 +752,6 @@ async function act(k, v) {
   switch (k) {
     case "reload":
       return render();
-    case "slide": {
-      const s = document.querySelector(".strip");
-      s.scrollTo({ left: s.clientWidth * Number(v), behavior: "smooth" });
-      return;
-    }
-    case "pause":
-      slidePaused = !slidePaused;
-      document.querySelector(".pause").textContent = slidePaused
-        ? "播放"
-        : "暂停";
-      return;
     case "filter":
       libFilter = v;
       root.innerHTML = libPage();
@@ -831,7 +882,89 @@ document.addEventListener("submit", async (e) => {
     locked = false;
   }
 });
+const aiPanel = document.querySelector("#aiPanel"),
+  aiLog = document.querySelector("#aiLog"),
+  aiInput = document.querySelector("#aiInput"),
+  aiSend = document.querySelector("#aiSend"),
+  aiStatus = document.querySelector("#aiStatus");
+let aiTurns = [],
+  aiGeneration = 0,
+  aiBusy = false;
+function showAI() {
+  aiLog.replaceChildren();
+  if (!aiTurns.length) {
+    const hint = document.createElement("p");
+    hint.className = "aiHint";
+    hint.textContent = "聊聊中医知识。请勿输入个人病历或联系方式。";
+    aiLog.append(hint);
+  }
+  for (const turn of aiTurns) {
+    const row = document.createElement("p");
+    row.className = "aiBubble " + turn.role;
+    row.textContent = turn.content;
+    aiLog.append(row);
+  }
+  aiLog.scrollTop = aiLog.scrollHeight;
+}
+function resetAI() {
+  aiGeneration++;
+  aiTurns = [];
+  aiInput.value = "";
+  aiStatus.textContent = "";
+  aiBusy = aiSend.disabled = false;
+  showAI();
+}
+document.querySelector("#askAI").addEventListener("click", () => {
+  showAI();
+  aiPanel.showModal();
+});
+document
+  .querySelector("#aiClose")
+  .addEventListener("click", () => aiPanel.close());
+document.querySelector("#aiNew").addEventListener("click", resetAI);
+document.querySelector("#aiForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const content = aiInput.value.trim();
+  if (aiBusy || !content) return;
+  const startingToken = key;
+  try {
+    await ensureAccount();
+  } catch (err) {
+    aiStatus.textContent = err.message;
+    return;
+  }
+  if (
+    aiBusy ||
+    !aiPanel.open ||
+    (startingToken && aiInput.value.trim() !== content)
+  )
+    return;
+  const epoch = aiGeneration;
+  const user = { role: "user", content };
+  aiBusy = aiSend.disabled = true;
+  aiInput.value = "";
+  aiStatus.textContent = "正在回复…";
+  const context = aiTurns.slice(-8);
+  aiTurns.push(user);
+  showAI();
+  try {
+    const result = await api("/ai", { messages: [...context, user] });
+    if (epoch !== aiGeneration) return;
+    aiTurns.push({ role: "assistant", content: result.reply });
+    aiStatus.textContent = "";
+    showAI();
+  } catch (err) {
+    if (epoch !== aiGeneration) return;
+    aiTurns.pop();
+    if (!aiInput.value) aiInput.value = content;
+    aiStatus.textContent = err.message;
+    showAI();
+  } finally {
+    if (epoch === aiGeneration) aiBusy = aiSend.disabled = false;
+  }
+});
 addEventListener("hashchange", () => {
+  if (aiPanel.open) aiPanel.close();
   singleBack = false;
   answer = null;
   review = null;
@@ -912,7 +1045,8 @@ setInterval(() => {
     s &&
     !edgeTouch &&
     Date.now() - lastSwipe > 6000 &&
-    !slidePaused &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    !s.matches(":focus-within") &&
     !document.hidden &&
     !(matchMedia("(hover:hover)").matches && s.matches(":hover")) &&
     s.children.length > 1

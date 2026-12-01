@@ -15,9 +15,9 @@ from common.core import (
     string,
     transaction,
 )
+from common.customize import entry_cards, level_progress, levels
 from common.models import (
     RATINGS,
-    RANKS,
     STAGES,
     banner_bytes,
     banners,
@@ -25,11 +25,12 @@ from common.models import (
     question,
     rules,
 )
-from . import rounds
+from . import ai, rounds
 
 app = application("game")
 auth_routes(app, "player")
 rounds.routes(app)
+ai.routes(app)
 
 
 @app.get("/api/public")
@@ -37,10 +38,22 @@ def public():
     with transaction() as db:
         return {
             "banners": banners(db),
+            "entry_cards": entry_cards(db),
             "rules": rules(db),
             "stages": STAGES,
             "login_url": CONFIG.get("login_url", ""),
         }
+
+
+@app.get("/api/entry-media/<slot>/<version>")
+def entry_media(slot, version):
+    with transaction() as db:
+        row = db.one(
+            "SELECT photo FROM $entrycards WHERE slot=%s AND version=%s",
+            (slot, version),
+        )
+        need(row, "图片不存在", 404)
+    return Response(row["photo"], mimetype="image/jpeg")
 
 
 @app.get("/api/media/<bid>")
@@ -57,7 +70,7 @@ def me(db, u):
     r = rounds.active(db, u)
     uid = u["id"]
     stats = db.one(
-        "SELECT COUNT(*) AS games,COALESCE(SUM(answered),0) AS answers FROM $rounds WHERE uid=%s AND status<>'active'",
+        "SELECT COUNT(CASE WHEN status<>'active' THEN 1 END) AS games,COALESCE(SUM(answered),0) AS answers FROM $rounds WHERE uid=%s",
         (uid,),
     )
     stats["learned"] = db.one(
@@ -76,8 +89,7 @@ def me(db, u):
         member=bool(u["member"]),
         stock=u["stock"],
         clears=u["clears"],
-        rank=RANKS[u["clears"]],
-        level=u["clears"] + 1,
+        **level_progress(levels(db)["items"], int(stats["answers"])),
         open_stage=min(len(STAGES), u["clears"] + 1),
         stats=stats,
         active=r["id"] if r else None,

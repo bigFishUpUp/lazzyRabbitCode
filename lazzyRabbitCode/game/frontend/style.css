@@ -133,10 +133,12 @@ small {
   color: inherit;
 }
 .studyEntry {
-  background-image: url(assets/study.jpg);
+  background-image:
+    var(--card-image, url(assets/study.jpg)), url(assets/study.jpg);
 }
 .gameEntry {
-  background-image: url(assets/game.jpg);
+  background-image:
+    var(--card-image, url(assets/game.jpg)), url(assets/game.jpg);
   color: #69401d;
 }
 .slider {
@@ -175,27 +177,6 @@ small {
   object-fit: cover;
   position: absolute;
   inset: 0;
-}
-.dots {
-  position: absolute;
-  bottom: 2px;
-  left: 10px;
-  display: flex;
-  gap: 3px;
-}
-.dots button,
-.pause {
-  min-height: 28px;
-  padding: 0 7px;
-  color: white;
-  background: #244433a0;
-  border: 0;
-  font-size: 12px;
-}
-.pause {
-  position: absolute;
-  right: 10px;
-  bottom: 4px;
 }
 .toolbar {
   display: flex;
@@ -291,6 +272,108 @@ input {
 }
 .stat {
   font-variant-numeric: tabular-nums;
+}
+#askAI {
+  position: fixed;
+  right: max(16px, calc((100% - 550px) / 2 + 16px));
+  bottom: calc(69px + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: grid;
+  place-items: end center;
+  width: 73px;
+  height: 73px;
+  padding: 0 0 3px;
+  border-radius: 50%;
+  border: 2px solid #fffef8;
+  background:
+    linear-gradient(0deg, #dbe8cf 17%, transparent 39%),
+    #dbe8cf url(assets/ask-ai.webp) center / cover;
+  color: #173f2d;
+  font-size: 15px;
+  font-weight: 750;
+  box-shadow: 0 4px 18px #23493630;
+}
+#askAI[hidden] {
+  display: none;
+}
+#aiPanel {
+  width: min(calc(100% - 24px), 510px);
+  max-height: min(640px, calc(100% - 32px));
+  max-height: min(640px, calc(100dvh - 32px));
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  color: var(--ink);
+  background: #fffef8;
+}
+#aiPanel[open] {
+  display: flex;
+  flex-direction: column;
+}
+#aiPanel::backdrop {
+  background: #18362768;
+}
+#aiPanel header,
+#aiForm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#aiPanel header button {
+  padding-inline: 10px;
+}
+#aiLog {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: min(22vh, 130px);
+  flex: 1;
+}
+.aiHint {
+  margin: 14px 4px;
+}
+.aiBubble {
+  padding: 10px 13px;
+  max-width: 92%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 13px;
+  background: #f1f1e5;
+}
+.aiBubble.user {
+  margin-left: auto;
+  background: #e1eedc;
+  width: fit-content;
+}
+#aiStatus {
+  margin: 5px 0;
+}
+#aiForm textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+}
+progress {
+  width: 100%;
+  accent-color: var(--leaf);
+}
+.rankSteps {
+  padding-left: 26px;
+}
+.rankSteps li {
+  padding: 8px;
+}
+.rankSteps li span {
+  float: right;
+}
+.rankSteps li[aria-current] {
+  background: #e1eedc;
+  border-radius: 8px;
 }
 #dock {
   position: fixed;
