@@ -1,0 +1,30 @@
+{
+  "mysql": {
+    "host": "111.231.81.40",
+    "port": 8008,
+    "user": "ltz",
+    "password": "",
+    "database": "ltz_db",
+    "tls_ca": ""
+  },
+  "table_prefix": "lrz_",
+  "game_bind": "0.0.0.0",
+  "game_port": 1818,
+  "workbench_bind": "127.0.0.1",
+  "workbench_port": 1819,
+  "public_origin": "https://lazy-rabbit.online",
+  "allowed_origins": [
+    "https://lazy-rabbit.online",
+    "https://lazy-rabbit.online:1818",
+    "null"
+  ],
+  "youzan": {
+    "enabled": false,
+    "shop_id": "",
+    "client_id": "",
+    "client_secret": "",
+    "account_type": null
+  },
+  "login_bridge_secret": "",
+  "login_url": ""
+}
