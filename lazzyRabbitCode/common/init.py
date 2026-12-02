@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash
 from .core import ROOT, PREFIX, encode, ident, transaction
 
 from .customize import DEFAULT_LEVELS
+from .ai_catalog import DEFAULT_PRODUCT
 
 DEFAULTS = dict(
     study=5, count=5, seconds=180, need=4, daily=1, reward=50, shield=True, cap=1
@@ -23,6 +24,10 @@ def initialize(admin_password=None):
                     db.run(statement)
             db.run(
                 "INSERT IGNORE INTO $levels VALUES(1,1,%s)", (encode(DEFAULT_LEVELS),)
+            )
+            db.run(
+                "INSERT IGNORE INTO $aiproducts VALUES(1,1,%s)",
+                (encode(DEFAULT_PRODUCT),),
             )
             # The marker is written in the same transaction as the seed rows.
             if not db.one("SELECT id FROM $settings WHERE id=1"):

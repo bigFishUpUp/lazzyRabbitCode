@@ -123,6 +123,18 @@ def run(args):
                 return request(ops, "/api/" + path, data, admin, **kw)
 
             assert A("dashboard")["questions"] == 18
+            item = A("aiproducts")
+            assert item["enabled"] and item["share"].endswith("/nLFsavy0JhUdtAC")
+            A(
+                "aiproducts",
+                dict(item, url="https://h5.youzan.com.evil.invalid/goods"),
+                status=422,
+            )
+            changed = A("aiproducts", dict(item, enabled=False))
+            assert not changed["enabled"]
+            A("aiproducts", item, status=409)
+            assert A("aiproducts", dict(changed, enabled=True))["enabled"]
+            passed("陈皮商品卡默认口令、链接校验、启停与版本保护")
             template = A("questions")["items"][0]
             q = dict(template, title="验收知识点", stem="验收题面是哪条？")
             qid = A("questions", q)["id"]

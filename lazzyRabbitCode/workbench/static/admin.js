@@ -8,6 +8,7 @@ const pages = {
   banners: "首页轮播",
   entrycards: "首页卡片",
   levels: "等级阶梯",
+  aiproducts: "AI 商品推荐",
   config: "闯关与道具",
   rounds: "答题记录",
   rewards: "积分对账",
@@ -258,6 +259,28 @@ async function page(k, id) {
         ),
       )
     ).join("");
+  }
+  if (k === "aiproducts") {
+    const item = await api("aiproducts");
+    return form(
+      "aiProduct",
+      "<h2>陈皮</h2>" +
+        '<input type="hidden" name="revision" value="' +
+        item.revision +
+        '">' +
+        sel("显示商品卡", "enabled", yesno, +item.enabled) +
+        field("商品名", "title", item.title, "text", "required maxlength=60") +
+        field("微信分享口令", "share", item.share, "text", "maxlength=256") +
+        field(
+          "有赞或微信 HTTPS 商品链接",
+          "url",
+          item.url,
+          "url",
+          "maxlength=1000",
+        ) +
+        '<p class="uploadHint">有 HTTPS 链接时显示「查看商品」。只有分享口令时显示「复制商品口令」。</p>',
+      "保存商品卡",
+    );
   }
   if (k === "levels") {
     const data = await api("levels");
@@ -562,6 +585,7 @@ async function draw() {
               "banners",
               "entrycards",
               "levels",
+              "aiproducts",
             ],
             support: ["dashboard", "users", "rounds"],
             finance: ["dashboard", "rewards", "audit"],
@@ -737,6 +761,13 @@ view.addEventListener("submit", async (e) => {
         await api("entrycards/" + d.slot, {
           version: d.version || null,
           data: await photoData(d.photo),
+        });
+        break;
+      case "aiProduct":
+        await api("aiproducts", {
+          ...d,
+          revision: Number(d.revision),
+          enabled: d.enabled === "1",
         });
         break;
       case "rankForm": {

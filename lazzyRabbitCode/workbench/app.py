@@ -7,6 +7,7 @@ from PIL import Image, ImageOps
 from flask import Response, request, send_from_directory
 from werkzeug.security import generate_password_hash
 from common.auth import auth_routes
+from common.ai_catalog import product, save_product
 from common.core import (
     application,
     audit,
@@ -434,6 +435,20 @@ def export_questions(db, u):
 def import_questions(db, u):
     result = sheets.import_questions(db, payload().get("data"))
     audit(db, u["id"], "导入题库", note=encode(result))
+    return result
+
+
+@app.get("/api/aiproducts")
+@endpoint("admin")
+def ai_product(db, u):
+    return product(db)
+
+
+@app.post("/api/aiproducts")
+@endpoint("admin", True)
+def edit_ai_product(db, u):
+    result = save_product(db, payload())
+    audit(db, u["id"], "更新AI商品卡", "陈皮")
     return result
 
 

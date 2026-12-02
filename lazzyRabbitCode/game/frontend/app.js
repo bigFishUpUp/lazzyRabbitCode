@@ -904,6 +904,47 @@ const aiPanel = document.querySelector("#aiPanel"),
 let aiTurns = [],
   aiGeneration = 0,
   aiBusy = false;
+async function copyProduct(share, field) {
+  try {
+    await navigator.clipboard.writeText(share);
+    aiStatus.textContent = "已复制。可在微信聊天里粘贴并打开。";
+  } catch {
+    field.hidden = false;
+    field.focus();
+    field.select();
+    aiStatus.textContent = "请长按复制，再粘贴到微信聊天中。";
+  }
+}
+
+function showProduct(item) {
+  const card = document.createElement("aside");
+  card.className = "aiProduct";
+  const label = document.createElement("small");
+  label.textContent = "店铺相关商品";
+  const name = document.createElement("strong");
+  name.textContent = item.title;
+  card.append(label, name);
+  if (item.url && item.url.startsWith("https://")) {
+    const link = document.createElement("a");
+    link.className = "btn";
+    link.href = item.url;
+    link.textContent = "查看商品";
+    card.append(link);
+  } else if (item.share) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.textContent = "复制商品口令";
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "商品口令");
+    field.value = item.share;
+    field.hidden = true;
+    field.readOnly = true;
+    action.addEventListener("click", () => copyProduct(item.share, field));
+    card.append(action, field);
+  }
+  return card;
+}
+
 function showAI() {
   aiLog.replaceChildren();
   if (!aiTurns.length) {
@@ -913,10 +954,21 @@ function showAI() {
     aiLog.append(hint);
   }
   for (const turn of aiTurns) {
-    const row = document.createElement("p");
+    const row = document.createElement(turn.sections?.length ? "div" : "p");
     row.className = "aiBubble " + turn.role;
-    row.textContent = turn.content;
+    if (turn.sections?.length) {
+      for (const item of turn.sections) {
+        const section = document.createElement("section");
+        const heading = document.createElement("strong");
+        heading.textContent = item.title;
+        const content = document.createElement("p");
+        content.textContent = item.text;
+        section.append(heading, content);
+        row.append(section);
+      }
+    } else row.textContent = turn.content;
     aiLog.append(row);
+    if (turn.product) aiLog.append(showProduct(turn.product));
   }
   aiLog.scrollTop = aiLog.scrollHeight;
 }
@@ -958,13 +1010,20 @@ document.querySelector("#aiForm").addEventListener("submit", async (event) => {
   aiBusy = aiSend.disabled = true;
   aiInput.value = "";
   aiStatus.textContent = "正在回复…";
-  const context = aiTurns.slice(-8);
+  const context = aiTurns
+    .slice(-8)
+    .map(({ role, content }) => ({ role, content }));
   aiTurns.push(user);
   showAI();
   try {
     const result = await api("/ai", { messages: [...context, user] });
     if (epoch !== aiGeneration) return;
-    aiTurns.push({ role: "assistant", content: result.reply });
+    aiTurns.push({
+      role: "assistant",
+      content: result.reply,
+      sections: result.sections,
+      product: result.product,
+    });
     aiStatus.textContent = "";
     showAI();
   } catch (err) {

@@ -177,6 +177,34 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       }
       await h.getByRole("button", { name: "新对话" }).click();
       assert.equal(await h.locator(".aiBubble").count(), 0);
+      for (const question of [
+        "陈皮有什么作用？",
+        "这个在哪里买？",
+        "我胃疼，能喝陈皮吗？",
+      ]) {
+        const replies = await h.locator(".aiBubble.assistant").count();
+        await h.locator("#aiInput").fill(question);
+        await h.getByRole("button", { name: "发送" }).click();
+        await h
+          .locator(".aiBubble.assistant")
+          .nth(replies)
+          .waitFor({ timeout: 32000 });
+        if (replies !== 2) await h.locator(".aiProduct").nth(replies).waitFor();
+        else assert.equal(await h.locator(".aiProduct").count(), 2);
+      }
+      assert.deepEqual(
+        await h
+          .locator(".aiBubble.assistant")
+          .first()
+          .locator("strong")
+          .allTextContents(),
+        ["是什么", "古方依据", "功效", "适用人群", "适用场景"],
+      );
+      await h.getByRole("button", { name: "复制商品口令" }).first().click();
+      await h.waitForFunction(() =>
+        document.querySelector("#aiStatus").textContent.includes("复制"),
+      );
+      await h.getByRole("button", { name: "新对话" }).click();
     }
     await h.getByRole("button", { name: "关闭", exact: true }).click();
     await h.locator(".studyEntry").click();

@@ -362,6 +362,31 @@ input {
   border-radius: 13px;
   background: #f1f1e5;
 }
+.aiBubble section + section {
+  margin-top: 12px;
+}
+.aiBubble section p {
+  margin: 2px 0 0;
+}
+.aiProduct {
+  max-width: 92%;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 11px 13px;
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #f6f4e6;
+}
+.aiProduct input {
+  width: 100%;
+  min-width: 0;
+}
+.aiProduct button,
+.aiProduct a {
+  font-size: 14px;
+}
 .aiBubble.user {
   margin-left: auto;
   background: #e1eedc;

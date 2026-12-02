@@ -187,6 +187,7 @@ def endpoint(realm, write=False, *, detached=False):
                             "dashboard",
                             "entrycards",
                             "levels",
+                            "aiproducts",
                         },
                         "support": {"users", "rounds", "dashboard"},
                         "finance": {"rewards", "audit", "dashboard"},
@@ -201,6 +202,7 @@ def endpoint(realm, write=False, *, detached=False):
                             "audit",
                             "entrycards",
                             "levels",
+                            "aiproducts",
                         },
                     }
                     common = group in ("logout", "staff")
